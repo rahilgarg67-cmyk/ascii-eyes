@@ -12,12 +12,12 @@
   h1 { margin:0; font-size:20px; letter-spacing:.04em; }
   p { display:none; }
   #stage { position:fixed; inset:0; }
-  #out { width:100vw; height:100dvh; display:block; background:#181a26; animation:cool 12s ease-in-out infinite alternate; }
+  #out { width:100vw; height:100dvh; display:block; background:#181a26;  }
   @keyframes cool { from { filter:saturate(1.15) contrast(1.04); } to { filter:saturate(1.35) contrast(1.08); } }
   h1 { background:linear-gradient(90deg,#ffd166,#ff6b9d,#6be4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
   #settingsBtn { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:3; box-shadow:0 4px 18px rgba(0,0,0,.5); }
   .controls { display:none; }
-  .controls.open { display:flex; inset:0; flex-direction:column; justify-content:center; background:rgba(12,12,20,.96); z-index:4; }
+  .controls.open { display:flex; top:0; left:0; right:0; bottom:0; height:100dvh; flex-direction:column; justify-content:center; background:#050505; z-index:4; }
   .controls h2 { margin:0 0 8px; font-size:26px; }
   .controls { position:fixed; left:0; right:0; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; padding:10px 10px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, rgba(10,10,18,.88) 35%); }
   button, label.btn { background:#f0dccd; color:#181a26; border:0; border-radius:999px; padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; }
@@ -73,7 +73,7 @@ function drawDemo(t) {
 function frame(now) {
   px += (tx - px) * 0.06; py += (ty - py) * 0.06;
   const cols = +document.getElementById('cols').value;
-  const rows = Math.max(1, Math.round(cols * (out.height / out.width) * 0.55));
+  let rows = Math.max(1, Math.round(cols * (out.height / out.width) * 0.55));
   if (!reveal || reveal.length !== cols * rows) makeReveal(cols, rows);
   small.width = cols; small.height = rows;
   let src = null;
@@ -82,12 +82,15 @@ function frame(now) {
   if (src) {
     const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
     // Crop to the eye band: middle strip of the frame.
-    const target = cols / rows, sa = sw / sh;
-    let dw = sw, dh = sh, dx = 0, dy = 0;
-    if (sa > target) { dw = sh * target; dx = (sw - dw) / 2; } else { dh = sw / target; dy = (sh - dh) / 2; }
-    sctx.drawImage(src, dx, dy, dw, dh, 0, 0, cols, rows);
+    rows = Math.max(1, Math.round(cols * (sh / sw) * 0.55));
+    if (!reveal || reveal.length !== cols * rows) makeReveal(cols, rows);
+    small.width = cols; small.height = rows;
+    sctx.drawImage(src, 0, 0, sw, sh, 0, 0, cols, rows);
     const data = sctx.getImageData(0, 0, cols, rows).data;
-    const cw = out.width / cols, ch = out.height / rows;
+    let areaW = out.width, areaH = out.width * (rows / cols) / 0.55;
+    if (areaH > out.height) { areaH = out.height; areaW = areaH * (cols / rows) * 0.55; }
+    const offX = (out.width - areaW) / 2, offY = (out.height - areaH) / 2;
+    const cw = areaW / cols, ch = areaH / rows;
     ctx.fillStyle = bw ? '#000' : '#181a26'; ctx.fillRect(0, 0, out.width, out.height);
     ctx.fillStyle = '#f0dccd';
     ctx.font = `${Math.ceil(ch)}px ui-monospace, Menlo, monospace`;
@@ -104,25 +107,25 @@ function frame(now) {
           const ox = px * d * gray, oy = py * d * 0.6 * gray;
           // 3D: dark shadow layer behind, red/cyan fringes, bright face on top.
           ctx.fillStyle = 'rgba(0,0,0,.85)';
-          ctx.fillText(CHARS[idx], x * cw + ox + d * 0.35, y * ch + oy + d * 0.35);
+          ctx.fillText(CHARS[idx], offX + x * cw + ox + d * 0.35, offY + y * ch + oy + d * 0.35);
           ctx.fillStyle = 'rgba(255,70,70,.35)';
-          ctx.fillText(CHARS[idx], x * cw + ox - d * 0.22, y * ch + oy);
+          ctx.fillText(CHARS[idx], offX + x * cw + ox - d * 0.22, offY + y * ch + oy);
           ctx.fillStyle = 'rgba(70,220,255,.35)';
-          ctx.fillText(CHARS[idx], x * cw + ox + d * 0.22, y * ch + oy);
+          ctx.fillText(CHARS[idx], offX + x * cw + ox + d * 0.22, offY + y * ch + oy);
           if (bw) {
-            const v = Math.round(Math.pow(gray, 1.25) * 255);
+            const v = gray < 0.16 ? 0 : Math.round(Math.pow((gray - 0.16) / 0.84, 1.05) * 255);
             ctx.fillStyle = `rgb(${v},${v},${v})`;
-            ctx.fillText((x + y) % 2 ? '0' : '1', x * cw + ox, y * ch + oy);
+            ctx.fillText((x + y) % 2 ? '0' : '1', offX + x * cw + ox, offY + y * ch + oy);
           } else {
             const boost = v => Math.max(0, Math.min(255, Math.round((v - 128) * 1.35 + 138)));
             ctx.fillStyle = `rgb(${boost(data[i])},${boost(data[i+1])},${boost(data[i+2])})`;
-            ctx.globalAlpha = .45 + .55 * gray; ctx.fillText('c', x * cw + ox, y * ch + oy); ctx.globalAlpha = 1;
+            ctx.globalAlpha = .45 + .55 * gray; ctx.fillText('c', offX + x * cw + ox, offY + y * ch + oy); ctx.globalAlpha = 1;
           }
         } else {
           // reel-style static: random flickering 0/1 before the face resolves
           const v = 60 + Math.floor(Math.random() * 160);
           ctx.fillStyle = bw ? `rgb(${v},${v},${v})` : 'rgba(240,220,205,.7)';
-          ctx.fillText(Math.random() < .5 ? '0' : '1', x * cw, y * ch);
+          ctx.fillText(Math.random() < .5 ? '0' : '1', offX + x * cw, offY + y * ch);
         }
       }
     }
@@ -165,8 +168,8 @@ document.getElementById('camera').addEventListener('click', async () => {
   } catch (err) { alert('Camera permission nahi mili. Video choose karke try karo.'); }
 });
 const settingsPage=document.getElementById('settingsPage');
-document.getElementById('settingsBtn').addEventListener('click',()=>settingsPage.classList.add('open'));
-document.getElementById('closeSettings').addEventListener('click',()=>settingsPage.classList.remove('open'));
+document.getElementById('settingsBtn').addEventListener('click',()=>{settingsPage.classList.add('open');document.getElementById('settingsBtn').style.display='none';});
+document.getElementById('closeSettings').addEventListener('click',()=>{settingsPage.classList.remove('open');document.getElementById('settingsBtn').style.display='';});
 document.getElementById('bw').addEventListener('click', e => { bw = !bw; e.target.textContent = bw ? 'Colour' : 'Black & white'; });
 document.getElementById('demo').addEventListener('click', () => {
   mode = 'demo'; start = performance.now(); reveal = null;
