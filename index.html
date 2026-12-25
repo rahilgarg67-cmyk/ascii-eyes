@@ -15,6 +15,10 @@
   #out { width:100vw; height:100dvh; display:block; background:#181a26; animation:cool 12s ease-in-out infinite alternate; }
   @keyframes cool { from { filter:saturate(1.15) contrast(1.04); } to { filter:saturate(1.35) contrast(1.08); } }
   h1 { background:linear-gradient(90deg,#ffd166,#ff6b9d,#6be4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  #settingsBtn { position:fixed; right:14px; bottom:calc(14px + env(safe-area-inset-bottom)); z-index:3; box-shadow:0 4px 18px rgba(0,0,0,.5); }
+  .controls { display:none; }
+  .controls.open { display:flex; inset:0; flex-direction:column; justify-content:center; background:rgba(12,12,20,.96); z-index:4; }
+  .controls h2 { margin:0 0 8px; font-size:26px; }
   .controls { position:fixed; left:0; right:0; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; padding:10px 10px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, rgba(10,10,18,.88) 35%); }
   button, label.btn { background:#f0dccd; color:#181a26; border:0; border-radius:999px; padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; }
   button.secondary { background:#2a2d42; color:#f0dccd; }
@@ -29,7 +33,10 @@
   <p>Phone version — pick an eyes video, or just watch the demo.</p>
 </header>
 <div id="stage"><canvas id="out" width="900" height="360"></canvas></div>
-<div class="controls">
+<button id="settingsBtn" type="button" aria-label="Settings">⚙ Settings</button>
+<div class="controls" id="settingsPage">
+  <h2>Settings</h2>
+  <button id="closeSettings" class="secondary" type="button">✕ Close</button>
   <label class="btn" for="file">Choose eyes video</label>
   <input id="file" type="file" accept="video/*">
   <button id="camera" class="secondary" type="button">Use camera</button>
@@ -157,6 +164,9 @@ document.getElementById('camera').addEventListener('click', async () => {
     mode = 'video'; start = performance.now(); reveal = null; await vid.play();
   } catch (err) { alert('Camera permission nahi mili. Video choose karke try karo.'); }
 });
+const settingsPage=document.getElementById('settingsPage');
+document.getElementById('settingsBtn').addEventListener('click',()=>settingsPage.classList.add('open'));
+document.getElementById('closeSettings').addEventListener('click',()=>settingsPage.classList.remove('open'));
 document.getElementById('bw').addEventListener('click', e => { bw = !bw; e.target.textContent = bw ? 'Colour' : 'Black & white'; });
 document.getElementById('demo').addEventListener('click', () => {
   mode = 'demo'; start = performance.now(); reveal = null;
