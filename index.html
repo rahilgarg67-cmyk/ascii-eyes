@@ -7,14 +7,14 @@
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:#181a26; color:#f0dccd; }
-  header { padding:16px; text-align:center; }
-  h1 { margin:0 0 4px; font-size:24px; letter-spacing:.04em; }
-  p { margin:0; opacity:.8; font-size:14px; }
-  #stage { display:flex; justify-content:center; padding:8px; }
-  canvas { width:min(100vw - 16px, 900px); background:#181a26; border:1px solid #34374d; border-radius:12px; }
-  .controls { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; align-items:center; padding:14px 16px 28px; }
-  button, label.btn { background:#f0dccd; color:#181a26; border:0; border-radius:999px; padding:11px 18px; font-size:15px; font-weight:600; cursor:pointer; }
+  body { margin:0; height:100dvh; overflow:hidden; font-family: system-ui, -apple-system, sans-serif; background:#181a26; color:#f0dccd; }
+  header { position:fixed; top:0; left:0; right:0; z-index:2; padding:10px; text-align:center; pointer-events:none; text-shadow:0 1px 8px #000; }
+  h1 { margin:0; font-size:20px; letter-spacing:.04em; }
+  p { display:none; }
+  #stage { position:fixed; inset:0; }
+  #out { width:100vw; height:100dvh; display:block; background:#181a26; }
+  .controls { position:fixed; left:0; right:0; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; padding:10px 10px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, rgba(10,10,18,.88) 35%); }
+  button, label.btn { background:#f0dccd; color:#181a26; border:0; border-radius:999px; padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; }
   button.secondary { background:#2a2d42; color:#f0dccd; }
   input[type=file] { display:none; }
   .slider { display:flex; align-items:center; gap:8px; font-size:13px; opacity:.95; }
@@ -32,7 +32,9 @@
   <input id="file" type="file" accept="video/*">
   <button id="camera" class="secondary" type="button">Use camera</button>
   <button id="demo" class="secondary" type="button">Demo</button>
+  <button id="full" type="button">Full screen</button>
   <span class="slider">Detail <input id="cols" type="range" min="50" max="150" value="100"></span>
+  <span class="slider">3D <input id="depth" type="range" min="0" max="30" value="14"></span>
 </div>
 <video id="vid" playsinline muted loop></video>
 <canvas id="small" hidden></canvas>
@@ -42,6 +44,7 @@ const out = document.getElementById('out'), ctx = out.getContext('2d');
 const small = document.getElementById('small'), sctx = small.getContext('2d', {willReadFrequently:true});
 const vid = document.getElementById('vid');
 let mode = 'demo', start = performance.now(), reveal = null, stream = null;
+let px = 0, py = 0, tx = 0, ty = 0;
 
 function makeReveal(cols, rows) {
   reveal = Array.from({length: rows * cols}, () => Math.random() * 5);
@@ -50,7 +53,7 @@ function drawDemo(t) {
   // Procedural blinking eyes so the effect works with no video at all.
   const c = document.createElement('canvas'); c.width = 640; c.height = 256;
   const g = c.getContext('2d');
-  g.fillStyle = '#101018'; g.fillRect(0,0,640,256);
+  g.fillStyle = '#6b5a4a'; g.fillRect(0,0,640,256);
   const blink = Math.max(0.08, Math.abs(Math.sin(t / 1400)));
   const look = Math.sin(t / 900) * 26;
   for (const cx of [190, 450]) {
@@ -64,8 +67,9 @@ function drawDemo(t) {
   return c;
 }
 function frame(now) {
+  px += (tx - px) * 0.06; py += (ty - py) * 0.06;
   const cols = +document.getElementById('cols').value;
-  const rows = Math.max(1, Math.round(cols * 0.32));
+  const rows = Math.max(1, Math.round(cols * (out.height / out.width) * 0.55));
   if (!reveal || reveal.length !== cols * rows) makeReveal(cols, rows);
   small.width = cols; small.height = rows;
   let src = null;
@@ -88,15 +92,34 @@ function frame(now) {
         const gray = (0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2]) / 255;
         const idx = Math.min(CHARS.length - 1, Math.floor(Math.pow(gray, 1.8) * CHARS.length));
         const at = reveal[y * cols + x];
-        if (elapsed >= at && idx > 0) ctx.fillText(CHARS[idx], x * cw, y * ch);
-        else if (elapsed > at - 0.4 && elapsed < at) ctx.fillText('.', x * cw, y * ch);
+        if (elapsed >= at && idx > 0) {
+          const d = +document.getElementById('depth').value;
+          const ox = px * d * gray, oy = py * d * 0.6 * gray;
+          // 3D: dark shadow layer behind, red/cyan fringes, bright face on top.
+          ctx.fillStyle = 'rgba(0,0,0,.85)';
+          ctx.fillText(CHARS[idx], x * cw + ox + d * 0.35, y * ch + oy + d * 0.35);
+          ctx.fillStyle = 'rgba(255,70,70,.55)';
+          ctx.fillText(CHARS[idx], x * cw + ox - d * 0.22, y * ch + oy);
+          ctx.fillStyle = 'rgba(70,220,255,.55)';
+          ctx.fillText(CHARS[idx], x * cw + ox + d * 0.22, y * ch + oy);
+          ctx.fillStyle = '#f0dccd';
+          ctx.fillText(CHARS[idx], x * cw + ox, y * ch + oy);
+        } else if (elapsed > at - 0.4 && elapsed < at) ctx.fillText('.', x * cw, y * ch);
       }
     }
   }
   requestAnimationFrame(frame);
 }
+function resize(){ const d=Math.min(devicePixelRatio||1,2); out.width=innerWidth*d; out.height=innerHeight*d; reveal=null; }
+addEventListener('resize', resize); resize();
 requestAnimationFrame(frame);
-
+document.getElementById('full').addEventListener('click', async () => {
+  try { await document.documentElement.requestFullscreen(); } catch(e) {}
+  try { await screen.orientation.lock('landscape'); } catch(e) {}
+  try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch(e) {}
+});
+addEventListener('pointermove', e => { tx = (e.clientX / innerWidth - .5) * 2; ty = (e.clientY / innerHeight - .5) * 2; });
+addEventListener('deviceorientation', e => { if (e.gamma != null) { tx = Math.max(-1, Math.min(1, e.gamma / 25)); ty = Math.max(-1, Math.min(1, (e.beta - 45) / 25)); } });
 document.getElementById('file').addEventListener('change', e => {
   const f = e.target.files[0]; if (!f) return;
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
