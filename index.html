@@ -12,7 +12,9 @@
   h1 { margin:0; font-size:20px; letter-spacing:.04em; }
   p { display:none; }
   #stage { position:fixed; inset:0; }
-  #out { width:100vw; height:100dvh; display:block; background:#181a26; }
+  #out { width:100vw; height:100dvh; display:block; background:#181a26; animation:cool 9s ease-in-out infinite alternate; }
+  @keyframes cool { from { filter:saturate(1.25) hue-rotate(-8deg) contrast(1.05); } to { filter:saturate(1.6) hue-rotate(14deg) contrast(1.12); } }
+  h1 { background:linear-gradient(90deg,#ffd166,#ff6b9d,#6be4ff); -webkit-background-clip:text; background-clip:text; color:transparent; }
   .controls { position:fixed; left:0; right:0; bottom:0; z-index:2; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; align-items:center; padding:10px 10px calc(12px + env(safe-area-inset-bottom)); background:linear-gradient(transparent, rgba(10,10,18,.88) 35%); }
   button, label.btn { background:#f0dccd; color:#181a26; border:0; border-radius:999px; padding:10px 14px; font-size:14px; font-weight:600; cursor:pointer; }
   button.secondary { background:#2a2d42; color:#f0dccd; }
@@ -33,7 +35,7 @@
   <button id="camera" class="secondary" type="button">Use camera</button>
   <button id="demo" class="secondary" type="button">Demo</button>
   <button id="full" type="button">Full screen</button>
-  <span class="slider">Detail <input id="cols" type="range" min="50" max="150" value="100"></span>
+  <span class="slider">Detail <input id="cols" type="range" min="50" max="180" value="140"></span>
   <span class="slider">3D <input id="depth" type="range" min="0" max="30" value="14"></span>
 </div>
 <video id="vid" playsinline muted loop></video>
@@ -50,19 +52,37 @@ function makeReveal(cols, rows) {
   reveal = Array.from({length: rows * cols}, () => Math.random() * 5);
 }
 function drawDemo(t) {
-  // Procedural blinking eyes so the effect works with no video at all.
-  const c = document.createElement('canvas'); c.width = 640; c.height = 256;
+  const c = document.createElement('canvas'); c.width = 800; c.height = 450;
   const g = c.getContext('2d');
-  g.fillStyle = '#6b5a4a'; g.fillRect(0,0,640,256);
-  const blink = Math.max(0.08, Math.abs(Math.sin(t / 1400)));
-  const look = Math.sin(t / 900) * 26;
-  for (const cx of [190, 450]) {
-    g.save(); g.translate(cx, 128); g.scale(1, blink);
-    g.fillStyle = '#e8e2d8'; g.beginPath(); g.ellipse(0,0,118,58,0,0,Math.PI*2); g.fill();
-    g.fillStyle = '#3a2c22'; g.beginPath(); g.arc(look,0,42,0,Math.PI*2); g.fill();
-    g.fillStyle = '#0a0a0a'; g.beginPath(); g.arc(look,0,20,0,Math.PI*2); g.fill();
-    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(look-12,-14,7,0,Math.PI*2); g.fill();
+  const skin = g.createLinearGradient(0,0,0,450);
+  skin.addColorStop(0,'#c99b72'); skin.addColorStop(.55,'#dbb287'); skin.addColorStop(1,'#b98a5f');
+  g.fillStyle = skin; g.fillRect(0,0,800,450);
+  // nose bridge shading
+  g.fillStyle='rgba(255,230,200,.35)'; g.fillRect(382,120,36,300);
+  g.fillStyle='rgba(120,75,45,.25)'; g.fillRect(352,140,22,280); g.fillRect(426,140,22,280);
+  // red bindi
+  g.fillStyle='#c81e2b'; g.beginPath(); g.arc(400,118,11,0,Math.PI*2); g.fill();
+  const blink = Math.max(0.06, Math.abs(Math.sin(t / 1500)));
+  const look = Math.sin(t / 1000) * 30;
+  for (const cx of [215, 585]) {
+    // eyebrow
+    g.strokeStyle='#241611'; g.lineWidth=26; g.lineCap='round';
+    g.beginPath(); g.moveTo(cx-150,118); g.quadraticCurveTo(cx,72,cx+150,112); g.stroke();
+    // eye white, almond shape
+    g.save(); g.translate(cx,225); g.scale(1,blink);
+    g.fillStyle='#eef4f2'; g.beginPath();
+    g.moveTo(-155,0); g.quadraticCurveTo(0,-92,155,0); g.quadraticCurveTo(0,78,-155,0); g.fill();
+    g.clip();
+    // blue iris + pupil + shine
+    const iris=g.createRadialGradient(look,-8,6,look,0,66);
+    iris.addColorStop(0,'#9fd8e8'); iris.addColorStop(.55,'#2e7fa8'); iris.addColorStop(1,'#0d2f4a');
+    g.fillStyle=iris; g.beginPath(); g.arc(look,0,64,0,Math.PI*2); g.fill();
+    g.fillStyle='#050505'; g.beginPath(); g.arc(look,0,29,0,Math.PI*2); g.fill();
+    g.fillStyle='#ffffff'; g.beginPath(); g.arc(look-18,-20,10,0,Math.PI*2); g.fill();
     g.restore();
+    // eyeliner
+    g.strokeStyle='#120c0a'; g.lineWidth=13;
+    g.beginPath(); g.moveTo(cx-158,225); g.quadraticCurveTo(cx,225-95*blink,cx+158,225); g.stroke();
   }
   return c;
 }
@@ -78,7 +98,8 @@ function frame(now) {
   if (src) {
     const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
     // Crop to the eye band: middle strip of the frame.
-    sctx.drawImage(src, 0, sh * 0.25, sw, sh * 0.5, 0, 0, cols, rows);
+    if (mode === 'demo') sctx.drawImage(src, 0, 0, sw, sh, 0, 0, cols, rows);
+    else sctx.drawImage(src, 0, sh * 0.25, sw, sh * 0.5, 0, 0, cols, rows);
     const data = sctx.getImageData(0, 0, cols, rows).data;
     const cw = out.width / cols, ch = out.height / rows;
     ctx.fillStyle = '#181a26'; ctx.fillRect(0, 0, out.width, out.height);
@@ -98,14 +119,27 @@ function frame(now) {
           // 3D: dark shadow layer behind, red/cyan fringes, bright face on top.
           ctx.fillStyle = 'rgba(0,0,0,.85)';
           ctx.fillText(CHARS[idx], x * cw + ox + d * 0.35, y * ch + oy + d * 0.35);
-          ctx.fillStyle = 'rgba(255,70,70,.55)';
+          ctx.fillStyle = 'rgba(255,70,70,.35)';
           ctx.fillText(CHARS[idx], x * cw + ox - d * 0.22, y * ch + oy);
-          ctx.fillStyle = 'rgba(70,220,255,.55)';
+          ctx.fillStyle = 'rgba(70,220,255,.35)';
           ctx.fillText(CHARS[idx], x * cw + ox + d * 0.22, y * ch + oy);
-          ctx.fillStyle = '#f0dccd';
+          const boost = v => Math.max(0, Math.min(255, Math.round((v - 128) * 1.35 + 138)));
+          ctx.fillStyle = `rgb(${boost(data[i])},${boost(data[i+1])},${boost(data[i+2])})`;
           ctx.fillText(CHARS[idx], x * cw + ox, y * ch + oy);
         } else if (elapsed > at - 0.4 && elapsed < at) ctx.fillText('.', x * cw, y * ch);
       }
+    }
+    // sparkles
+    for (let k = 0; k < 26; k++) {
+      const sx = (Math.sin(k * 999 + Math.floor(now / 700)) * .5 + .5) * out.width;
+      const sy = (Math.cos(k * 631 + Math.floor(now / 900)) * .5 + .5) * out.height;
+      ctx.fillStyle = 'rgba(255,240,200,.9)';
+      ctx.fillText(k % 3 ? '✦' : '·', sx, sy);
+    }
+    // occasional glitch slice
+    if (Math.random() < 0.05) {
+      const gy = Math.random() * out.height, gh = 8 + Math.random() * 30;
+      ctx.drawImage(out, 0, gy, out.width, gh, (Math.random() - .5) * 36, gy, out.width, gh);
     }
   }
   requestAnimationFrame(frame);
