@@ -39,18 +39,10 @@
 </header>
 <div id="stage"><canvas id="out" width="900" height="360"></canvas></div>
 <button id="settingsBtn" type="button" aria-label="Settings">⚙ Settings</button>
-<div class="controls" id="settingsPage">
-  <h2>Settings</h2>
-  <button id="closeSettings" class="secondary" type="button">✕ Close</button>
-  <label class="btn" for="file">Choose eyes video</label>
-  <input id="file" type="file" accept="video/*">
-  <button id="camera" class="secondary" type="button">Use camera</button>
-  <button id="demo" class="secondary" type="button">Demo</button>
-  <button id="full" type="button">Full screen</button>
-  <button id="bw" class="secondary" type="button">Colour</button>
-  <span class="slider">Detail <input id="cols" type="range" min="50" max="180" value="140"></span>
-  <span class="slider">3D <input id="depth" type="range" min="0" max="30" value="14"></span>
-</div>
+<div class="controls" id="settingsPage"><h2>Settings</h2><button id="closeSettings" class="secondary" type="button">✕ Close</button></div>
+<input id="file" type="file" accept="video/*" hidden>
+<input id="cols" type="range" min="50" max="180" value="140" hidden>
+<input id="depth" type="range" min="0" max="30" value="10" hidden>
 <video id="vid" playsinline muted loop></video>
 <canvas id="small" hidden></canvas>
 <script>
@@ -152,11 +144,10 @@ function frame(now) {
 function resize(){ const d=Math.min(devicePixelRatio||1,2); out.width=innerWidth*d; out.height=innerHeight*d; reveal=null; }
 addEventListener('resize', resize); resize();
 requestAnimationFrame(frame);
-document.getElementById('full').addEventListener('click', async () => {
-  try { await document.documentElement.requestFullscreen(); } catch(e) {}
-  try { await screen.orientation.lock('landscape'); } catch(e) {}
-  try { if (window.DeviceOrientationEvent && DeviceOrientationEvent.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch(e) {}
-});
+const settingsPage=document.getElementById('settingsPage');
+document.getElementById('settingsBtn').addEventListener('click',e=>{e.stopPropagation();settingsPage.classList.add('open');document.getElementById('settingsBtn').style.display='none';});
+document.getElementById('closeSettings').addEventListener('click',e=>{e.stopPropagation();settingsPage.classList.remove('open');document.getElementById('settingsBtn').style.display='';});
+addEventListener('click',()=>{start=performance.now();reveal=null;});
 addEventListener('pointermove', e => { tx = (e.clientX / innerWidth - .5) * 2; ty = (e.clientY / innerHeight - .5) * 2; });
 addEventListener('deviceorientation', e => { if (e.gamma != null) { tx = Math.max(-1, Math.min(1, e.gamma / 25)); ty = Math.max(-1, Math.min(1, (e.beta - 45) / 25)); } });
 document.getElementById('file').addEventListener('change', e => {
@@ -164,20 +155,6 @@ document.getElementById('file').addEventListener('change', e => {
   if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
   vid.srcObject = null; vid.src = URL.createObjectURL(f);
   mode = 'video'; start = performance.now(); reveal = null; vid.play();
-});
-document.getElementById('camera').addEventListener('click', async () => {
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false});
-    vid.src = ''; vid.srcObject = stream;
-    mode = 'video'; start = performance.now(); reveal = null; await vid.play();
-  } catch (err) { alert('Camera permission nahi mili. Video choose karke try karo.'); }
-});
-const settingsPage=document.getElementById('settingsPage');
-document.getElementById('settingsBtn').addEventListener('click',()=>{settingsPage.classList.add('open');document.getElementById('settingsBtn').style.display='none';});
-document.getElementById('closeSettings').addEventListener('click',()=>{settingsPage.classList.remove('open');document.getElementById('settingsBtn').style.display='';});
-document.getElementById('bw').addEventListener('click', e => { bw = !bw; e.target.textContent = bw ? 'Colour' : 'Black & white'; });
-document.getElementById('demo').addEventListener('click', () => {
-  mode = 'demo'; start = performance.now(); reveal = null;
 });
 </script>
 </body>
