@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+eyes.mp4
+*.mp4
+*.mov
