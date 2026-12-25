@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ASCII Eyes — try on your phone</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, sans-serif; background:#181a26; color:#f0dccd; }
+  header { padding:16px; text-align:center; }
+  h1 { margin:0 0 4px; font-size:24px; letter-spacing:.04em; }
+  p { margin:0; opacity:.8; font-size:14px; }
+  #stage { display:flex; justify-content:center; padding:8px; }
+  canvas { width:min(100vw - 16px, 900px); background:#181a26; border:1px solid #34374d; border-radius:12px; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; align-items:center; padding:14px 16px 28px; }
+  button, label.btn { background:#f0dccd; color:#181a26; border:0; border-radius:999px; padding:11px 18px; font-size:15px; font-weight:600; cursor:pointer; }
+  button.secondary { background:#2a2d42; color:#f0dccd; }
+  input[type=file] { display:none; }
+  .slider { display:flex; align-items:center; gap:8px; font-size:13px; opacity:.95; }
+  video { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ASCII Eyes</h1>
+  <p>Phone version — pick an eyes video, or just watch the demo.</p>
+</header>
+<div id="stage"><canvas id="out" width="900" height="360"></canvas></div>
+<div class="controls">
+  <label class="btn" for="file">Choose eyes video</label>
+  <input id="file" type="file" accept="video/*">
+  <button id="camera" class="secondary" type="button">Use camera</button>
+  <button id="demo" class="secondary" type="button">Demo</button>
+  <span class="slider">Detail <input id="cols" type="range" min="50" max="150" value="100"></span>
+</div>
+<video id="vid" playsinline muted loop></video>
+<canvas id="small" hidden></canvas>
+<script>
+const CHARS = " .:-=+*#%@";
+const out = document.getElementById('out'), ctx = out.getContext('2d');
+const small = document.getElementById('small'), sctx = small.getContext('2d', {willReadFrequently:true});
+const vid = document.getElementById('vid');
+let mode = 'demo', start = performance.now(), reveal = null, stream = null;
+
+function makeReveal(cols, rows) {
+  reveal = Array.from({length: rows * cols}, () => Math.random() * 5);
+}
+function drawDemo(t) {
+  // Procedural blinking eyes so the effect works with no video at all.
+  const c = document.createElement('canvas'); c.width = 640; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = '#101018'; g.fillRect(0,0,640,256);
+  const blink = Math.max(0.08, Math.abs(Math.sin(t / 1400)));
+  const look = Math.sin(t / 900) * 26;
+  for (const cx of [190, 450]) {
+    g.save(); g.translate(cx, 128); g.scale(1, blink);
+    g.fillStyle = '#e8e2d8'; g.beginPath(); g.ellipse(0,0,118,58,0,0,Math.PI*2); g.fill();
+    g.fillStyle = '#3a2c22'; g.beginPath(); g.arc(look,0,42,0,Math.PI*2); g.fill();
+    g.fillStyle = '#0a0a0a'; g.beginPath(); g.arc(look,0,20,0,Math.PI*2); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(look-12,-14,7,0,Math.PI*2); g.fill();
+    g.restore();
+  }
+  return c;
+}
+function frame(now) {
+  const cols = +document.getElementById('cols').value;
+  const rows = Math.max(1, Math.round(cols * 0.32));
+  if (!reveal || reveal.length !== cols * rows) makeReveal(cols, rows);
+  small.width = cols; small.height = rows;
+  let src = null;
+  if (mode === 'video' && vid.readyState >= 2) src = vid;
+  else if (mode === 'demo') src = drawDemo(now);
+  if (src) {
+    const sw = src.videoWidth || src.width, sh = src.videoHeight || src.height;
+    // Crop to the eye band: middle strip of the frame.
+    sctx.drawImage(src, 0, sh * 0.25, sw, sh * 0.5, 0, 0, cols, rows);
+    const data = sctx.getImageData(0, 0, cols, rows).data;
+    const cw = out.width / cols, ch = out.height / rows;
+    ctx.fillStyle = '#181a26'; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.fillStyle = '#f0dccd';
+    ctx.font = `${Math.ceil(ch)}px ui-monospace, Menlo, monospace`;
+    ctx.textBaseline = 'top';
+    const elapsed = (now - start) / 1000;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        const i = (y * cols + x) * 4;
+        const gray = (0.299*data[i] + 0.587*data[i+1] + 0.114*data[i+2]) / 255;
+        const idx = Math.min(CHARS.length - 1, Math.floor(Math.pow(gray, 1.8) * CHARS.length));
+        const at = reveal[y * cols + x];
+        if (elapsed >= at && idx > 0) ctx.fillText(CHARS[idx], x * cw, y * ch);
+        else if (elapsed > at - 0.4 && elapsed < at) ctx.fillText('.', x * cw, y * ch);
+      }
+    }
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+document.getElementById('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  vid.srcObject = null; vid.src = URL.createObjectURL(f);
+  mode = 'video'; start = performance.now(); reveal = null; vid.play();
+});
+document.getElementById('camera').addEventListener('click', async () => {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user'}, audio: false});
+    vid.src = ''; vid.srcObject = stream;
+    mode = 'video'; start = performance.now(); reveal = null; await vid.play();
+  } catch (err) { alert('Camera permission nahi mili. Video choose karke try karo.'); }
+});
+document.getElementById('demo').addEventListener('click', () => {
+  mode = 'demo'; start = performance.now(); reveal = null;
+});
+</script>
+</body>
+</html>
